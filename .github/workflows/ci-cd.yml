@@ -73,6 +73,7 @@ jobs:
           docker build \
             --build-arg APP_VERSION="$APP_VERSION" \
             --build-arg GIT_SHA="${GITHUB_SHA::7}" \
+            --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
             -t "${{ steps.meta.outputs.image }}" \
             -t "${{ steps.meta.outputs.latest }}" .
 
@@ -137,7 +138,7 @@ jobs:
         shell: bash
         run: bash scripts/smoke_test.sh http://localhost:8080
 
-      - name: Telepítés összefoglaló
+      - name: Telepítés összefoglaló (sandbox)
         if: always()
         shell: bash
         run: |
@@ -148,3 +149,43 @@ jobs:
             echo "- Futtató: \`${{ runner.name }}\` (${{ runner.os }})"
             echo "- Elérés: http://localhost:8080"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  deploy-public:
+    name: 4. Telepítés publikus felhőbe (Render)
+    needs: [build, deploy]
+    # Csak akkor fut, ha a repo RENDER_URL változója be van állítva.
+    if: github.event_name != 'pull_request' && vars.RENDER_URL != ''
+    runs-on: ubuntu-latest
+    environment:
+      name: public
+      url: ${{ vars.RENDER_URL }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Render deploy hook meghívása az új image-dzsel
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+          IMAGE: ${{ needs.build.outputs.image }}
+        run: |
+          [ -n "$HOOK" ] || { echo "Hiányzik a RENDER_DEPLOY_HOOK secret"; exit 1; }
+          curl -fsS -X POST "${HOOK}&imgURL=$(jq -rn --arg v "$IMAGE" '$v|@uri')"
+
+      - name: Várakozás, amíg az új verzió élesedik
+        env:
+          URL: ${{ vars.RENDER_URL }}
+        run: |
+          want="${GITHUB_SHA::7}"
+          for i in $(seq 1 60); do
+            got=$(curl -fsS --max-time 30 "$URL/version" 2>/dev/null | jq -r .commit 2>/dev/null || true)
+            echo "[$i] futó commit: ${got:-nem elérhető}, várt: $want"
+            [ "$got" = "$want" ] && exit 0
+            sleep 10
+          done
+          echo "Az új verzió 10 percen belül nem élesedett"; exit 1
+
+      - name: Füstteszt a publikus példányon
+        run: bash scripts/smoke_test.sh "${{ vars.RENDER_URL }}"
+
+      - name: Összefoglaló
+        run: |
+          echo "### Publikus elérés: ${{ vars.RENDER_URL }}" >> "$GITHUB_STEP_SUMMARY"

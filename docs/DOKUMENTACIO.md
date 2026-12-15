@@ -142,6 +142,25 @@ Self-hosted runner beállítása (bemutatóhoz ajánlott):
 3. *Settings → Secrets and variables → Actions → Variables* → új változó: `DEPLOY_TARGET` = `self-hosted`.
 4. Push után a deploy job a saját gépen fut, és az alkalmazás a http://localhost:8080 címen marad elérhető.
 
+### 4. job (opcionális) – Telepítés publikus felhőbe (Render, ingyenes csomag)
+
+Ha a sandbox telepítés sikeres, a pipeline ugyanazt az image-et a Render.com ingyenes szolgáltatására is
+kiteszi, így az alkalmazás egy publikus URL-en bárki számára elérhető.
+
+1. Render deploy hook meghívása az új image tagjével (`imgURL` paraméter);
+2. várakozás, amíg a `/version` végpont az új commit hash-ét adja vissza (max. 10 perc);
+3. ugyanaz a füstteszt fut le a publikus példányon.
+
+Beállítás:
+1. A GHCR-ben az image legyen **public** (GitHub profil → Packages → image → Package settings → Change visibility).
+2. Render.com → *New → Web Service → Existing Image*, image: `ghcr.io/<owner>/<repo>:latest`, *Instance type*: **Free**.
+3. A service *Settings → Deploy Hook* URL-jét mentsük a repóba secretként: `RENDER_DEPLOY_HOOK`.
+4. A service publikus címét (pl. `https://raktarkezelo.onrender.com`) repo változóként: `RENDER_URL`.
+
+Korlátok (ingyenes csomag): 15 perc inaktivitás után a szolgáltatás elalszik, az első kérés ~1 percig
+tarthat; a fájlrendszer nem tartós, ezért az SQLite adatok újraindításkor/telepítéskor elvesznek.
+Bemutatóhoz ez megfelelő.
+
 ## 4. Telepítés és futtatás lépésről lépésre
 
 ### Repository létrehozása és első push (Git)
