@@ -135,11 +135,7 @@ A job a GitHub `sandbox` nevű **environment**-jét használja, így a telepít�
 
 ## 4. Kipróbálás (pl. oktatói ellenőrzéshez)
 
-### A) Csak megtekintés – nincs teendő
-A repository publikus: az *Actions* fülön minden futás lépései, a teszteredmények és a telepítés
-utáni füstteszt kimenete megtekinthető.
-
-### B) Saját futtatás GitHub-hosted sandboxban – kb. 2 perc
+### A) Saját futtatás GitHub-hosted sandboxban – kb. 2 perc
 1. **Fork** a repositoryról.
 2. A forkban az *Actions* fülön a workflow-k engedélyezése (*I understand my workflows, go ahead and enable them*).
 3. *Settings → Actions → General → Workflow permissions* → **Read and write permissions** → Save
@@ -150,8 +146,8 @@ utáni füstteszt kimenete megtekinthető.
 A pipeline-ban nincs felhasználóhoz kötött beállítás: az image neve a repository nevéből képződik,
 titkos kulcs nem kell.
 
-### C) Tartós sandbox a saját gépen (self-hosted runner)
-A B) lépései után:
+### B) Tartós sandbox a saját gépen (self-hosted runner)
+Az A) lépései után:
 1. **Docker Desktop** telepítve és fut (Windows-on a **Git for Windows** is legyen telepítve, mert a
    lépések `bash`-sel futnak).
 2. *Settings → Actions → Runners → New self-hosted runner* → operációs rendszer kiválasztása, majd a
@@ -171,7 +167,7 @@ Megjegyzések:
 - biztonság: a deploy job `pull_request` eseményre nem fut, így idegen pull request kódja nem kerül a
   self-hosted gépre; a teszt és build jobok mindig GitHub-hosted runneren futnak.
 
-### D) Helyi futtatás pipeline nélkül
+### C) Helyi futtatás pipeline nélkül
 ```bash
 # konténerben, ugyanúgy, mint a sandboxban
 docker compose up --build                       # http://localhost:8080
