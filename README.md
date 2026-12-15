@@ -135,7 +135,19 @@ A job a GitHub `sandbox` nevű **environment**-jét használja, így a telepít�
 
 ## 4. Kipróbálás
 
-### A) Saját futtatás GitHub-hosted sandboxban
+### A) A kész artifact (Docker image) futtatása
+A pipeline által publikált image nyilvános, bejelentkezés nélkül letölthető. Docker birtokában egyetlen
+paranccsal elindítható:
+
+```bash
+docker run -d -p 8080:8000 --name raktarkezelo ghcr.io/kornel0226/devops-ci-cd-assignment:latest
+```
+
+Ezután az alkalmazás a **http://localhost:8080** címen érhető el. A `:latest` tag a legutóbbi sikeres
+pipeline által publikált verzió; egy adott verzió a commit hash-ével is futtatható (pl. `:8f43d0e`).
+Leállítás és törlés: `docker rm -f raktarkezelo`.
+
+### B) Saját futtatás GitHub-hosted sandboxban
 1. **Fork** a repositoryról.
 2. A forkban az *Actions* fülön a workflow-k engedélyezése (*I understand my workflows, go ahead and enable them*).
 3. *Settings → Actions → General → Workflow permissions* → **Read and write permissions** → Save
@@ -146,8 +158,8 @@ A job a GitHub `sandbox` nevű **environment**-jét használja, így a telepít�
 A pipeline-ban nincs felhasználóhoz kötött beállítás: az image neve a repository nevéből képződik,
 titkos kulcs nem kell.
 
-### B) Tartós sandbox a saját gépen (self-hosted runner)
-Az A) lépései után:
+### C) Tartós sandbox a saját gépen (self-hosted runner)
+A B) lépései után:
 1. **Docker Desktop** telepítve és fut (Windows-on a **Git for Windows** is legyen telepítve, mert a
    lépések `bash`-sel futnak).
 2. *Settings → Actions → Runners → New self-hosted runner* → operációs rendszer kiválasztása, majd a
@@ -167,7 +179,7 @@ Megjegyzések:
 - biztonság: a deploy job `pull_request` eseményre nem fut, így idegen pull request kódja nem kerül a
   self-hosted gépre; a teszt és build jobok mindig GitHub-hosted runneren futnak.
 
-### C) Helyi futtatás pipeline nélkül
+### D) Helyi futtatás pipeline nélkül
 ```bash
 # konténerben, ugyanúgy, mint a sandboxban
 docker compose up --build                       # http://localhost:8080
