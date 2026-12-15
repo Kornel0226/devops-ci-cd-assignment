@@ -133,9 +133,9 @@ A job a GitHub `sandbox` nevű **environment**-jét használja, így a telepít�
 | **Eldobható sandbox** (alapértelmezett) | nincs teendő | GitHub-hosted Ubuntu runner, minden futásnál tiszta környezet; a telepítést és a füstteszt eredményét a napló mutatja. A job végén a runner megszűnik, ezért böngészőből nem érhető el. |
 | **Tartós sandbox** | self-hosted runner + `DEPLOY_TARGET=self-hosted` repo változó | a saját gépen fut tovább az alkalmazás, böngészőből elérhető: http://localhost:8080 |
 
-## 4. Kipróbálás (pl. oktatói ellenőrzéshez)
+## 4. Kipróbálás
 
-### A) Saját futtatás GitHub-hosted sandboxban – kb. 2 perc
+### A) Saját futtatás GitHub-hosted sandboxban
 1. **Fork** a repositoryról.
 2. A forkban az *Actions* fülön a workflow-k engedélyezése (*I understand my workflows, go ahead and enable them*).
 3. *Settings → Actions → General → Workflow permissions* → **Read and write permissions** → Save
