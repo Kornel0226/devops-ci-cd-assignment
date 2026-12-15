@@ -1,0 +1,13 @@
+# Helyi futtatás pipeline nélkül: docker compose up --build  ->  http://localhost:8080
+services:
+  raktarkezelo:
+    build: .
+    image: raktarkezelo:local
+    ports:
+      - "8080:8000"
+    volumes:
+      - raktarkezelo-data:/data
+    restart: unless-stopped
+
+volumes:
+  raktarkezelo-data:

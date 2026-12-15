@@ -1,0 +1,150 @@
+# Raktárkezelő – teljes CI/CD pipeline
+#   1. test   : kódminőség-ellenőrzés (ruff) + egység- és integrációs tesztek (pytest)
+#   2. build  : Docker image buildelése, konténer-szintű teszt, publikálás a GHCR-be (artifact)
+#   3. deploy : telepítés a sandbox környezetbe + füstteszt (+ automatikus rollback)
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-cd-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  APP_VERSION: 1.0.${{ github.run_number }}
+
+jobs:
+  test:
+    name: 1. Lint és tesztek
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+
+      - name: Függőségek telepítése
+        run: pip install -r requirements-dev.txt
+
+      - name: Kódminőség (ruff)
+        run: ruff check .
+
+      - name: Tesztek futtatása
+        run: pytest -v --junitxml=junit.xml --cov=app --cov-report=term --cov-report=xml
+
+      - name: Teszteredmények mentése
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: |
+            junit.xml
+            coverage.xml
+
+  build:
+    name: 2. Docker image build és publikálás
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.meta.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Image név meghatározása
+        id: meta
+        run: |
+          repo="${GITHUB_REPOSITORY,,}"
+          echo "image=ghcr.io/${repo}:${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          echo "latest=ghcr.io/${repo}:latest" >> "$GITHUB_OUTPUT"
+
+      - name: Image buildelése
+        run: |
+          docker build \
+            --build-arg APP_VERSION="$APP_VERSION" \
+            --build-arg GIT_SHA="${GITHUB_SHA::7}" \
+            -t "${{ steps.meta.outputs.image }}" \
+            -t "${{ steps.meta.outputs.latest }}" .
+
+      - name: Konténer teszt (az elkészült image valóban elindul?)
+        run: |
+          docker run -d --name ci-check -p 8080:8000 "${{ steps.meta.outputs.image }}"
+          for i in $(seq 1 20); do
+            [ "$(docker inspect -f '{{.State.Health.Status}}' ci-check)" = healthy ] && break
+            sleep 2
+          done
+          bash scripts/smoke_test.sh http://localhost:8080
+          docker rm -f ci-check
+
+      - name: Bejelentkezés a GitHub Container Registry-be
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Image publikálása (artifact)
+        if: github.event_name != 'pull_request'
+        run: |
+          docker push "${{ steps.meta.outputs.image }}"
+          docker push "${{ steps.meta.outputs.latest }}"
+          echo "### Publikált artifact" >> "$GITHUB_STEP_SUMMARY"
+          echo "\`${{ steps.meta.outputs.image }}\` (verzió: $APP_VERSION)" >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    name: 3. Telepítés a sandbox környezetbe
+    needs: build
+    if: github.event_name != 'pull_request'
+    # Alapértelmezés: GitHub-hosted runner mint eldobható sandbox.
+    # Ha a repo DEPLOY_TARGET változója 'self-hosted', a saját gépen futó runnerre telepít (tartós környezet).
+    runs-on: ${{ vars.DEPLOY_TARGET == 'self-hosted' && 'self-hosted' || 'ubuntu-latest' }}
+    environment:
+      name: sandbox
+      url: http://localhost:8080
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Bejelentkezés a GitHub Container Registry-be
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Artifact letöltése a registryből
+        shell: bash
+        run: docker pull "${{ needs.build.outputs.image }}"
+
+      - name: Telepítés (rollbackkel)
+        shell: bash
+        run: bash scripts/deploy.sh "${{ needs.build.outputs.image }}" 8080
+
+      - name: Füstteszt a telepített alkalmazáson
+        shell: bash
+        run: bash scripts/smoke_test.sh http://localhost:8080
+
+      - name: Telepítés összefoglaló
+        if: always()
+        shell: bash
+        run: |
+          docker ps --filter name=raktarkezelo
+          {
+            echo "### Sandbox telepítés"
+            echo "- Image: \`${{ needs.build.outputs.image }}\`"
+            echo "- Futtató: \`${{ runner.name }}\` (${{ runner.os }})"
+            echo "- Elérés: http://localhost:8080"
+          } >> "$GITHUB_STEP_SUMMARY"

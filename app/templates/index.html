@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Raktárkezelő</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 900px; margin: 2rem auto; padding: 0 1rem; color: #222; }
+  h1 { margin-bottom: 0; } .muted { color: #777; font-size: .85rem; }
+  .stats { display: flex; gap: 1rem; margin: 1.5rem 0; }
+  .stat { flex: 1; border: 1px solid #ddd; border-radius: 8px; padding: .8rem; }
+  .stat b { display: block; font-size: 1.4rem; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: .5rem; border-bottom: 1px solid #eee; text-align: left; }
+  tr.low td { background: #fff3f0; }
+  form { display: flex; gap: .5rem; flex-wrap: wrap; margin: 1rem 0; }
+  input { padding: .4rem; } button { padding: .4rem .7rem; cursor: pointer; }
+  #msg { color: #b00020; min-height: 1.2em; }
+</style>
+</head>
+<body>
+<h1>Raktárkezelő</h1>
+<div class="muted">verzió: {{ version }} · <a href="/health">/health</a> · <a href="/api/stats">/api/stats</a></div>
+
+<div class="stats">
+  <div class="stat">Termékek<b id="s-count">–</b></div>
+  <div class="stat">Összes darab<b id="s-qty">–</b></div>
+  <div class="stat">Készletérték (Ft)<b id="s-value">–</b></div>
+  <div class="stat">Alacsony készlet<b id="s-low">–</b></div>
+</div>
+
+<form id="add">
+  <input name="name" placeholder="Termék neve" required>
+  <input name="quantity" type="number" min="0" placeholder="Mennyiség" required>
+  <input name="unit_price" type="number" min="0" step="0.01" placeholder="Egységár" required>
+  <input name="min_stock" type="number" min="0" placeholder="Min. készlet">
+  <button>Hozzáadás</button>
+</form>
+<div id="msg"></div>
+
+<table>
+  <thead><tr><th>Név</th><th>Mennyiség</th><th>Egységár</th><th>Min.</th><th>Mozgás</th><th></th></tr></thead>
+  <tbody id="rows"></tbody>
+</table>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const fmt = new Intl.NumberFormat('hu-HU');
+const msg = (t) => { $('msg').textContent = t || ''; };
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...opts });
+  if (res.status === 204) return null;
+  const body = await res.json();
+  if (!res.ok) throw new Error(body.error || res.statusText);
+  return body;
+}
+
+function cell(text) { const td = document.createElement('td'); td.textContent = text; return td; }
+
+async function refresh() {
+  const [products, stats] = await Promise.all([api('/api/products'), api('/api/stats')]);
+  $('s-count').textContent = stats.product_count;
+  $('s-qty').textContent = fmt.format(stats.total_quantity);
+  $('s-value').textContent = fmt.format(stats.total_value);
+  $('s-low').textContent = stats.low_stock.length;
+  const tbody = $('rows'); tbody.replaceChildren();
+  for (const p of products) {
+    const tr = document.createElement('tr'); if (p.low_stock) tr.className = 'low';
+    tr.append(cell(p.name), cell(p.quantity), cell(fmt.format(p.unit_price)), cell(p.min_stock));
+    const mv = document.createElement('td');
+    const inp = Object.assign(document.createElement('input'), { type: 'number', value: 1, style: 'width:4rem' });
+    const plus = Object.assign(document.createElement('button'), { textContent: '+' });
+    const minus = Object.assign(document.createElement('button'), { textContent: '−' });
+    const move = (sign) => api(`/api/products/${p.id}/movements`, { method: 'POST', body: JSON.stringify({ delta: sign * parseInt(inp.value, 10) }) })
+      .then(() => { msg(); refresh(); }).catch((e) => msg(e.message));
+    plus.onclick = () => move(1); minus.onclick = () => move(-1);
+    mv.append(inp, plus, minus);
+    const del = document.createElement('td');
+    const delBtn = Object.assign(document.createElement('button'), { textContent: 'Törlés' });
+    delBtn.onclick = () => api(`/api/products/${p.id}`, { method: 'DELETE' }).then(refresh).catch((e) => msg(e.message));
+    del.append(delBtn);
+    tr.append(mv, del); tbody.append(tr);
+  }
+}
+
+$('add').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  const body = { name: f.get('name'), quantity: Number(f.get('quantity')), unit_price: Number(f.get('unit_price')) };
+  if (f.get('min_stock')) body.min_stock = Number(f.get('min_stock'));
+  try { await api('/api/products', { method: 'POST', body: JSON.stringify(body) }); e.target.reset(); msg(); refresh(); }
+  catch (err) { msg(err.message); }
+});
+
+refresh().catch((e) => msg(e.message));
+</script>
+</body>
+</html>
